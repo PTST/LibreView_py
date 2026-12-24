@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 from uuid import UUID
-from dataclass_wizard import JSONWizard
+from LibreView.models._base import Model
 
 
 @dataclass
-class Device(JSONWizard):
+class Device(Model):
     """Represents a glucose monitoring device.
 
     Contains device identification, type, and upload timestamp.

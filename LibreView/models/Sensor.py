@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from dataclass_wizard import JSONWizard
+from LibreView.models._base import Model
 
 
 @dataclass
-class Sensor(JSONWizard):
+class Sensor(Model):
     """Represents a glucose sensor.
 
     Contains sensor identification, calibration parameters, and status flags.
