@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 from uuid import UUID
-from dataclass_wizard import JSONWizard
+from LibreView.models._base import Model
 
 
 @dataclass
-class Practice(JSONWizard):
+class Practice(Model):
     """Represents a medical practice or clinic.
 
     Contains practice identification, contact information, and address details.

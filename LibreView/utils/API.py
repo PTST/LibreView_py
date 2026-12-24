@@ -1,8 +1,23 @@
+from hashlib import sha256
 from typing import Optional, Any, Callable
 from uuid import UUID
 import requests
 from LibreView.models import User, Connection, GlucoseMeasurement
-from hashlib import sha256
+
+REQUEST_TIMEOUT = 30
+MAX_REGION_REDIRECTS = 2
+
+
+class LibreViewError(Exception):
+    """Base class for errors raised by this library."""
+
+
+class AuthenticationError(LibreViewError):
+    """The login was rejected."""
+
+
+class TermsNotAcceptedError(AuthenticationError):
+    """The account has terms that must be accepted in the LibreLinkUp app."""
 
 
 def reauth_on_fail(func: Callable[..., Any]) -> Callable[..., Any]:
@@ -68,49 +83,51 @@ class API:
     def authenticate(self) -> None:
         """Authenticate with the LibreView API and set authorization headers.
 
-        Handles region redirects, term acceptance, and sets the account ID and token.
+        Follows region redirects and sets the account ID and token.
 
         Raises:
-            Exception: If authentication fails or an unknown error occurs.
+            TermsNotAcceptedError: If terms must be accepted in the app first.
+            AuthenticationError: If the login is rejected for any other reason.
+            requests.HTTPError: If the API request fails.
         """
-        r = self.client.post(
-            f"{self.base_url}/llu/auth/login",
-            json={
-                "email": self.username,
-                "password": self.password,
-            },
-        )
-        r.raise_for_status()
-        content = r.json()
+        for _ in range(MAX_REGION_REDIRECTS + 1):
+            r = self.client.post(
+                f"{self.base_url}/llu/auth/login",
+                json={
+                    "email": self.username,
+                    "password": self.password,
+                },
+                timeout=REQUEST_TIMEOUT,
+            )
+            r.raise_for_status()
+            content = r.json() or {}
+            status = content.get("status")
 
-        if (
-            content
-            and content.get("status") == 0
-            and content["data"].get("redirect", False)
-        ):
-            region = content["data"]["region"]
-            self.base_url = f"https://api-{region}.libreview.io"
-            return self.authenticate()
+            # status 4 == terms have to be accepted
+            if status == 4:
+                raise TermsNotAcceptedError(
+                    "Open the LibreLinkUp app and accept the new terms, then retry"
+                )
 
-        # status 0 == login successfull
-        if content and content.get("status") == 0:
-            account_id = content["data"]["user"]["id"]
+            # status 0 == login successful
+            if status != 0:
+                message = (content.get("error") or {}).get("message")
+                raise AuthenticationError(
+                    message or f"Authentication failed with status {status}"
+                )
+
+            data = content["data"]
+            if data.get("redirect", False):
+                self.base_url = f"https://api-{data['region']}.libreview.io"
+                continue
+
             self.client.headers["account-id"] = sha256(
-                account_id.encode("utf-8")
+                data["user"]["id"].encode("utf-8")
             ).hexdigest()
-            self.set_token(content["data"]["authTicket"]["token"])
+            self.set_token(data["authTicket"]["token"])
             return
 
-        # status 4 == missing term accepts
-        if content and content.get("status") == 4:
-            self.accept_terms(content["data"]["authTicket"]["token"])
-            return
-
-        error = "Unknown error occured during authentication"
-        if content and content.get("error") and content["error"].get("message"):
-            error = content["error"]["message"]
-
-        raise Exception(error)
+        raise AuthenticationError("Too many region redirects during authentication")
 
     def set_token(self, token: str) -> None:
         """Set the authorization token in the client headers.
@@ -119,31 +136,6 @@ class API:
             token: The authentication token from the API.
         """
         self.client.headers["Authorization"] = f"Bearer {token}"
-
-    def accept_terms(self, token: str) -> None:
-        """Accept terms and conditions with the given authentication token.
-
-        Args:
-            token: The authentication token to use for the request.
-        """
-        if self.missing_auth_header:
-            self.authenticate()
-
-        r = self.client.post(
-            f"{self.base_url}/llu/auth/login",
-            headers={
-                "Authorization": f"Bearer {token}",
-            },
-        )
-        r.raise_for_status()
-        content = r.json()
-        if content and content.get("status") == 0:
-            account_id = content["data"]["user"]["id"]
-            self.client.headers["account-id"] = sha256(
-                account_id.encode("utf-8")
-            ).hexdigest()
-            self.set_token(content["data"]["authTicket"]["token"])
-            return
 
     @reauth_on_fail
     def get_user(self) -> User:
@@ -160,6 +152,7 @@ class API:
 
         r = self.client.get(
             f"{self.base_url}/user",
+            timeout=REQUEST_TIMEOUT,
         )
         r.raise_for_status()
         return User.from_dict(r.json()["data"]["user"])
@@ -179,6 +172,7 @@ class API:
 
         r = self.client.get(
             f"{self.base_url}/llu/connections",
+            timeout=REQUEST_TIMEOUT,
         )
         r.raise_for_status()
         return Connection.from_list(r.json()["data"])
@@ -201,6 +195,7 @@ class API:
 
         r = self.client.get(
             f"{self.base_url}/llu/connections/{patient_id}/graph",
+            timeout=REQUEST_TIMEOUT,
         )
         r.raise_for_status()
         return [

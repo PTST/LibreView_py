@@ -1,11 +1,11 @@
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
-from dataclass_wizard import JSONWizard, json_field
+from LibreView.models._base import Model
 
 
 @dataclass
-class GlucoseMeasurement(JSONWizard):
+class GlucoseMeasurement(Model):
     """Represents a single glucose measurement reading.
 
     Contains glucose levels, trends, timestamps, and metadata about the measurement.
@@ -19,8 +19,8 @@ class GlucoseMeasurement(JSONWizard):
     value: float
     is_high: bool
     is_low: bool
-    _factory_timestamp: str = json_field("FactoryTimestamp")  # type: ignore
-    _timestamp: str = json_field("Timestamp")  # type: ignore
+    _factory_timestamp: str
+    _timestamp: str
     trend_arrow: Optional[int] = None
     trend_message: Optional[str] = None
 

@@ -1,12 +1,11 @@
 [project]
 name = "LibreView"
-version = "0.3.0"
+version = "0.4.0"
 description = "API interface for LibreView / LibreLinkUp glucose readings"
-readme = "README.md"
+readme = "README.MD"
 requires-python = ">=3.11"
 dependencies = [
     "requests",
-    "dataclass-wizard",
 ]
 
 [project.urls]
@@ -35,7 +34,7 @@ only-include = ["LibreView"]
 [tool.hatch.build.targets.sdist]
 include = [
   "LibreView",
-  "README.md",
+  "README.MD",
   "pyproject.toml",
   "LICENSE",
 ]

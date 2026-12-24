@@ -1,12 +1,12 @@
 from dataclasses import dataclass
-from typing import Any, List, Dict
+from typing import List, Dict
 from uuid import UUID
-from dataclass_wizard import JSONWizard
+from LibreView.models._base import Model
 from LibreView.models import Device, Practice
 
 
 @dataclass
-class User(JSONWizard):
+class User(Model):
     """Represents a LibreView user account.
 
     Contains user profile information, preferences, associated devices,

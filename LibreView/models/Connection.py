@@ -1,14 +1,13 @@
 from dataclasses import dataclass
 from uuid import UUID
-from dataclass_wizard import JSONWizard
+from LibreView.models._base import Model
 
-# from LibreView.models import Sensor, GlucoseMeasurement
 from LibreView.models.GlucoseMeasurement import GlucoseMeasurement
 from LibreView.models.Sensor import Sensor
 
 
 @dataclass
-class Connection(JSONWizard):
+class Connection(Model):
     """Represents a connection to a patient/monitoring session.
 
     Contains information about the patient, their current glucose sensor,
