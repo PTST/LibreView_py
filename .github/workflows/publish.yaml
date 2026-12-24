@@ -1,0 +1,64 @@
+name: Publish to PyPI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-pypi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Run offline tests
+        run: uv run --no-dev --with pytest pytest Tests/test_offline.py
+
+      - name: Check whether this version is already on PyPI
+        id: check
+        run: |
+          version="$(uv version --short)"
+          status="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/LibreView/${version}/json")"
+          case "$status" in
+            404) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            200) echo "publish=false" >> "$GITHUB_OUTPUT"
+                 echo "::notice::LibreView ${version} is already on PyPI, skipping" ;;
+            *) echo "::error::Unexpected response from PyPI: ${status}"; exit 1 ;;
+          esac
+
+      - name: Build
+        if: steps.check.outputs.publish == 'true'
+        run: uv build
+
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.publish == 'true'
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Publish with trusted publishing
+        run: uv publish --trusted-publishing always
